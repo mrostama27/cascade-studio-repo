@@ -48,8 +48,9 @@ This is a working prototype, not a finished product. Being specific about what's
 I'd rather submit something modest and accurate than something impressive and wrong.
 
 ## Screenshots
+<img width="1479" height="812" alt="image" src="https://github.com/user-attachments/assets/a737a13a-c238-4846-a3de-cb830b1cc6be" />
 
-*(add 2–3 screenshots here: the brief form, a generated call sheet, the library view)*
+<img width="952" height="1285" alt="image" src="https://github.com/user-attachments/assets/4e962af4-a5fe-4c08-b4a5-92079dd686e4" />
 
 ## Tech stack
 
