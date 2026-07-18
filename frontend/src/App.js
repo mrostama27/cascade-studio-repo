@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { loadLibrary, addToLibrary, deleteFromLibrary, clearLibrary } from "./storage";
 
 /* ============================================================
    CASCADE STUDIO — v2 (structure redesign, same visual identity)
@@ -45,8 +46,12 @@ const ruledLines = {
   backgroundImage: `repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, ${T.rule} 27px, ${T.rule} 28px)`,
 };
 
-const LIB_KEY = "cascade-library-v1";
-const BACKEND_URL = "http://localhost:3001";
+// CRA only exposes env vars prefixed REACT_APP_ to the client bundle —
+// anything else is silently stripped, which is intentional (prevents
+// server-side secrets from leaking into client code). Falls back to the
+// local dev default when the variable isn't set, so `npm start` still
+// works with zero configuration.
+const BACKEND_URL = process.env.REACT_APP_API_URL || "http://localhost:3001";
 
 /* ---------- framework metadata (drives phase selection + warnings + loading copy) ---------- */
 const PHASES = [
@@ -105,7 +110,7 @@ const DEV_STATES = [
 const SAMPLE = {
   id: "sample-meridian",
   sample: true,
-  createdAt: "Validated pilot artifact",
+  createdAt: "From the pilot course",
   title: "The Shipment That Wasn't a Sale",
   discipline: "Financial Accounting",
   course: "ACC301 · Intermediate Accounting",
@@ -150,24 +155,6 @@ const SAMPLE = {
     "Contract substance, transfer of control, and materiality are not three separate questions — they are three lenses on one governance failure: the company that wrote the side letter showed it to no one.",
   bridge: "Next session: audit evidence & professional skepticism. Plant: channel stuffing at enterprise scale in the SEC enforcement record.",
 };
-
-/* ---------- storage ---------- */
-async function loadLibrary() {
-  try {
-    const r = await window.storage.get(LIB_KEY);
-    return r ? JSON.parse(r.value) : [];
-  } catch {
-    return [];
-  }
-}
-async function saveLibrary(items) {
-  try {
-    await window.storage.set(LIB_KEY, JSON.stringify(items));
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /* ---------- small pieces ---------- */
 function Tag({ children, tone = "ink" }) {
@@ -238,66 +225,23 @@ function DoctrineField({ value, onChange, onChipPick }) {
 }
 
 /* ---------- file upload (stub: captures + validates the file, no parsing yet) ---------- */
-function FileDropzone({ file, onFile, onRemove, error }) {
-  const [dragActive, setDragActive] = useState(false);
-  const inputRef = useRef(null);
-  const ACCEPTED = ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
-  const MAX_BYTES = 20 * 1024 * 1024;
-
-  function validateAndSet(fileList) {
-    const f = fileList && fileList[0];
-    if (!f) return;
-    if (!ACCEPTED.includes(f.type)) { onFile(null, "PDF or DOCX only."); return; }
-    if (f.size > MAX_BYTES) { onFile(null, "That file is over 20MB."); return; }
-    onFile(f, null);
-  }
-
-  function humanSize(bytes) {
-    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  }
-
+/* ---------- file upload — not yet implemented ----------
+   Earlier drafts had a working drag-and-drop file picker here that
+   validated type/size client-side but never sent the file anywhere —
+   the label said "parsed for content when generation runs" while no
+   code did that parsing. Rather than leave a control that *looks*
+   functional, this is now a plain, inert placeholder. Building real
+   upload means text extraction on the backend (pdf-parse / mammoth)
+   and threading that text into buildPrompt() — not done yet. */
+function NotImplementedNotice({ label, detail }) {
   return (
     <div style={{ marginTop: 4, marginBottom: 16 }}>
       <span className="cs-mono" style={{ display: "block", fontSize: 11, letterSpacing: "0.08em", textTransform: "uppercase", color: T.inkSoft, marginBottom: 5 }}>
-        Or build from your materials <span style={{ textTransform: "none", letterSpacing: 0 }}>(PDF, DOCX, up to 20MB)</span>
+        {label}
       </span>
-
-      {!file ? (
-        <div
-          className="cs-dropzone"
-          onClick={() => inputRef.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
-          onDragLeave={() => setDragActive(false)}
-          onDrop={(e) => { e.preventDefault(); setDragActive(false); validateAndSet(e.dataTransfer.files); }}
-          style={{
-            border: `1.5px dashed ${dragActive ? T.ink : T.rule}`,
-            background: dragActive ? T.bluebook + "55" : "transparent",
-            padding: "16px 14px",
-            textAlign: "center",
-            fontSize: 13,
-            color: T.inkSoft,
-          }}
-        >
-          Drop a chapter, syllabus, or case here — or click to browse
-          <input ref={inputRef} type="file" accept=".pdf,.docx" style={{ display: "none" }} onChange={(e) => validateAndSet(e.target.files)} />
-        </div>
-      ) : (
-        <div style={{ border: `1px solid ${T.ink}`, background: T.paper, padding: "10px 14px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, color: T.ink, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</div>
-            <div className="cs-mono" style={{ fontSize: 11, color: T.inkSoft, marginTop: 2 }}>{humanSize(file.size)} · parsed for content when generation runs</div>
-          </div>
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onRemove(); }}
-            style={{ background: "transparent", border: `1px solid ${T.rule}`, color: T.inkSoft, cursor: "pointer", fontSize: 13, padding: "4px 9px", fontFamily: "'Public Sans', sans-serif", flexShrink: 0 }}
-          >
-            ✕
-          </button>
-        </div>
-      )}
-      {error && <div className="cs-mono" style={{ fontSize: 11.5, color: T.red, marginTop: 6 }}>▲ {error}</div>}
+      <div style={{ border: `1.5px dashed ${T.rule}`, padding: "14px", textAlign: "center", fontSize: 13, color: T.inkSoft, opacity: 0.6 }}>
+        Not yet implemented — {detail}
+      </div>
     </div>
   );
 }
@@ -317,6 +261,9 @@ function PhasePanel({ phases, onToggle }) {
             </span>
           </label>
         ))}
+      </div>
+      <div className="cs-mono" style={{ marginTop: 10, fontSize: 10.5, color: T.inkSoft }}>
+        At least one phase must stay on — enforced here and re-checked by the backend before it generates anything.
       </div>
       {warnings.length > 0 && (
         <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -404,7 +351,7 @@ function PartialNote({ phasesUsed }) {
       <span className="cs-mono" style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.08em", color: T.brass, display: "block", marginBottom: 3 }}>
         Partial framework · {skipped.join(", ")} skipped
       </span>
-      Transfer analytics aren't meaningful without the full sequence. Treat this as a draft, not a validated session.
+      Transfer analytics aren't meaningful without the full sequence. Treat this as a draft, not a complete framework instance.
     </div>
   );
 }
@@ -423,7 +370,7 @@ function CallSheet({ c, onSave, saved, onDelete }) {
           <div style={{ fontSize: 13, color: T.inkSoft, fontStyle: "italic", maxWidth: 560 }}>CT move: {c.ctMove}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          {c.sample && <Tag tone="brass">Sample · pilot-validated</Tag>}
+          {c.sample && <Tag tone="brass">Sample · from pilot</Tag>}
           {c.partial && <Tag tone="partial">Partial framework</Tag>}
           {onSave && !saved && (
             <button className="cs-btn" onClick={onSave} style={{ background: T.ink, color: T.paper, border: "none", padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "'Public Sans', sans-serif" }}>
@@ -570,13 +517,12 @@ export default function CascadeStudio() {
   const [form, setForm] = useState({ discipline: "Finance", course: "", topic: "", duration: "75", teamsCount: "2", customPrompt: "" });
   const [phases, setPhases] = useState(DEFAULT_PHASES);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [file, setFile] = useState(null);
-  const [fileError, setFileError] = useState(null);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null); // { type: 'server' | 'thin', message }
   const [result, setResult] = useState(null);
   const [resultSaved, setResultSaved] = useState(false);
+  const [isDevPreview, setIsDevPreview] = useState(false); // true only when a dev control set `result`, not a real generation
   const [attempt, setAttempt] = useState(0); // increments per generate() call, forces LoadingPanel to reset
 
   const [library, setLibrary] = useState([]);
@@ -585,29 +531,42 @@ export default function CascadeStudio() {
   const [serverOnline, setServerOnline] = useState(null);
 
   const [devIdx, setDevIdx] = useState(0);
-  const devState = DEV_STATES[devIdx].key;
 
   useEffect(() => {
-    (async () => {
-      const items = await loadLibrary();
-      setLibrary(items);
-      setLibLoaded(true);
-    })();
+    setLibrary(loadLibrary());
+    setLibLoaded(true);
+  }, []);
+
+  // Checks the backend once immediately, then keeps checking on an
+  // interval. The old version only checked once on page load — if the
+  // backend wasn't up yet, or dropped briefly, `serverOnline` stayed
+  // false for the rest of the session with no way to recover short of a
+  // full page refresh. checkHealth is defined with useCallback so both
+  // the automatic poll AND the manual "retry now" button call the exact
+  // same function — one source of truth, not two copies that could drift.
+  const checkHealth = useCallback(async () => {
+    try {
+      const r = await fetch(`${BACKEND_URL}/health`, { method: "GET" });
+      setServerOnline(r.ok);
+    } catch {
+      setServerOnline(false);
+    }
   }, []);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const r = await fetch(`${BACKEND_URL}/health`, { method: "GET" });
-        setServerOnline(r.ok);
-      } catch {
-        setServerOnline(false);
-      }
-    })();
-  }, []);
+    checkHealth();
+    const intervalId = setInterval(checkHealth, 6000);
+    return () => clearInterval(intervalId);
+  }, [checkHealth]);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const togglePhase = (key) => setPhases((p) => ({ ...p, [key]: !p[key] }));
+  const togglePhase = (key) => {
+    setPhases((p) => {
+      const next = { ...p, [key]: !p[key] };
+      const anyOn = Object.values(next).some(Boolean);
+      return anyOn ? next : p; // refuse to turn off the last enabled phase
+    });
+  };
 
   function pickChip(chip) {
     setForm((f) => ({ ...f, topic: chip.label, discipline: chip.discipline || f.discipline }));
@@ -628,7 +587,7 @@ export default function CascadeStudio() {
     if (!topic) { setError({ type: "thin", message: "Name the doctrine or concept to test — that's the seed of the whole cascade." }); return; }
     if (serverOnline === false) { setError({ type: "server", message: "Backend server is not running. Start it, then retry." }); return; }
 
-    setBusy(true); setError(null); setResult(null); setResultSaved(false);
+    setBusy(true); setError(null); setResult(null); setResultSaved(false); setIsDevPreview(false);
     setAttempt((a) => a + 1);
     try {
       const response = await fetch(`${BACKEND_URL}/api/generate`, {
@@ -641,8 +600,7 @@ export default function CascadeStudio() {
           duration: form.duration,
           teamsCount: form.teamsCount,
           customPrompt: form.customPrompt,
-          // phases + file are captured client-side; wiring them into generation
-          // is a backend change we're doing separately.
+          phases,
         }),
       });
 
@@ -652,41 +610,67 @@ export default function CascadeStudio() {
       }
 
       const parsed = await response.json();
-      setResult({ ...parsed, partial: isPartial(phases), phasesUsed: { ...phases } });
+      // phasesUsed comes back from the backend, not from local state — it
+      // reflects what was actually validated and sent to the model, which
+      // is the correct source of truth for what got generated.
+      setResult({ ...parsed, partial: isPartial(parsed.phasesUsed || phases) });
     } catch (e) {
       setError({ type: "server", message: e.message || "The model didn't return a session we could parse. This is on us, not your brief." });
     }
     setBusy(false);
   }
 
-  async function saveResult() {
-    const items = [result, ...library];
-    const ok = await saveLibrary(items);
-    if (ok) { setLibrary(items); setResultSaved(true); }
-    else setError({ type: "server", message: "Couldn't save to the library. Try again." });
+  // Dev-only preview controls set the SAME state variables real
+  // generation uses (result/busy/error), instead of a separate shadow
+  // value computed just for rendering. That shadow-value approach is
+  // what caused the bug this batch flagged: the UI displayed a preview
+  // cascade, but Save read the real `result` state underneath it, which
+  // was null — so clicking Save while previewing tried to save nothing.
+  // With one source of truth, that mismatch can't happen. Preview
+  // results are still flagged (isDevPreview) so Save can be disabled for
+  // them specifically — saving fake preview data into a real library
+  // isn't something you'd ever actually want.
+  function applyDevState(stateKey) {
+    setBusy(false); setError(null); setResultSaved(false);
+    if (stateKey === "live") { setIsDevPreview(false); return; }
+    setIsDevPreview(true);
+    if (stateKey === "loading") { setResult(null); setBusy(true); setAttempt((a) => a + 1); }
+    else if (stateKey === "success") { setResult({ ...SAMPLE, partial: false, phasesUsed: DEFAULT_PHASES }); }
+    else if (stateKey === "partial") { setResult({ ...SAMPLE, partial: true, phasesUsed: { ...DEFAULT_PHASES, sii: false } }); }
+    else if (stateKey === "server-error") { setResult(null); setError({ type: "server", message: "The model didn't return a session we could parse. This is on us, not your brief." }); }
   }
 
-  async function deleteItem(id) {
-    const items = library.filter((c) => c.id !== id);
-    const ok = await saveLibrary(items);
-    if (ok) { setLibrary(items); setOpenItem(null); }
+  function saveResult() {
+    const next = addToLibrary(result);
+    if (next) { setLibrary(next); setResultSaved(true); }
+    else setError({ type: "server", message: "Couldn't save to the library — your browser's storage may be full or disabled." });
+  }
+
+  function deleteItem(id) {
+    const next = deleteFromLibrary(id);
+    if (next) { setLibrary(next); setOpenItem(null); }
+  }
+
+  function clearAllLibrary() {
+    if (!window.confirm("Delete every saved cascade? This can't be undone.")) return;
+    if (clearLibrary()) { setLibrary([]); setOpenItem(null); }
   }
 
   const allLibrary = [...library, SAMPLE];
 
-  /* ---- dev-state overlay: lets every render state be previewed without the backend ---- */
-  const effectiveBusy = devState === "loading" ? true : busy;
-  const effectiveError =
-    devState === "server-error" ? { type: "server", message: "The model didn't return a session we could parse. This is on us, not your brief." } : error;
-  const effectiveResult =
-    devState === "success" ? { ...SAMPLE, partial: false, phasesUsed: DEFAULT_PHASES } :
-    devState === "partial" ? { ...SAMPLE, partial: true, phasesUsed: { ...DEFAULT_PHASES, sii: false } } :
-    result;
-
   return (
     <div className="cs-root" style={{ minHeight: "100vh", background: T.bluebook }}>
       <style>{FONTS}</style>
-      <DevToggle idx={devIdx} onCycle={() => setDevIdx((i) => (i + 1) % DEV_STATES.length)} />
+      {process.env.NODE_ENV !== "production" && (
+        <DevToggle
+          idx={devIdx}
+          onCycle={() => {
+            const nextIdx = (devIdx + 1) % DEV_STATES.length;
+            setDevIdx(nextIdx);
+            applyDevState(DEV_STATES[nextIdx].key);
+          }}
+        />
+      )}
 
       {/* header */}
       <header style={{ borderBottom: `2px solid ${T.ink}`, background: T.bluebook }}>
@@ -716,8 +700,11 @@ export default function CascadeStudio() {
             </nav>
           </div>
           {serverOnline === false && (
-            <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, padding: "8px 12px", fontSize: 13, color: T.ink, marginTop: 12, marginBottom: 0 }}>
-              <strong>Backend server offline.</strong> Run <span className="cs-mono">node cascade-backend.js</span> in the terminal to start it.
+            <div style={{ background: T.redSoft, border: `1px solid ${T.red}`, padding: "8px 12px", fontSize: 13, color: T.ink, marginTop: 12, marginBottom: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <span><strong>Backend server offline.</strong> Run <span className="cs-mono">node cascade-backend.js</span> in the terminal to start it — this rechecks automatically every few seconds.</span>
+              <button className="cs-btn" onClick={checkHealth} style={{ background: "transparent", border: `1px solid ${T.red}`, color: T.red, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'Public Sans', sans-serif", flexShrink: 0 }}>
+                Retry now
+              </button>
             </div>
           )}
         </div>
@@ -742,17 +729,10 @@ export default function CascadeStudio() {
                 <DoctrineField value={form.topic} onChange={set("topic")} onChipPick={pickChip} />
               </div>
 
-              <FileDropzone
-                file={file}
-                error={fileError}
-                onFile={(f, err) => { setFile(f); setFileError(err); }}
-                onRemove={() => { setFile(null); setFileError(null); }}
+              <NotImplementedNotice
+                label="Or build from your materials (PDF, DOCX)"
+                detail="course-material upload isn't wired to the generator yet."
               />
-              {file && form.topic.trim() && (
-                <div className="cs-mono" style={{ fontSize: 11, color: T.inkSoft, marginTop: -10, marginBottom: 16 }}>
-                  Combined with your doctrine above to focus what gets pulled from the file.
-                </div>
-              )}
 
               <div style={{ display: "grid", gridTemplateColumns: "150px 150px", gap: 18, alignItems: "start" }}>
                 <div>
@@ -789,27 +769,44 @@ export default function CascadeStudio() {
 
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginTop: 4 }}>
                 <p className="cs-mono" style={{ fontSize: 10.5, color: T.inkSoft, lineHeight: 1.5, margin: 0 }}>
-                  Every draft needs SME review before classroom use. Generated ≠ validated.
+                  Every draft needs SME review before classroom use. Generated ≠ classroom-ready.
                 </p>
-                <button className="cs-btn" onClick={generate} disabled={effectiveBusy || serverOnline === false}
-                  style={{ background: (effectiveBusy || serverOnline === false) ? T.inkSoft : T.red, color: T.paper, border: "none", padding: "12px 28px", fontSize: 15, fontWeight: 700, cursor: (effectiveBusy || serverOnline === false) ? "not-allowed" : "pointer", fontFamily: "'Public Sans', sans-serif", flexShrink: 0 }}>
-                  {effectiveBusy ? "Generating…" : serverOnline === false ? "Server offline" : "Generate cascade"}
+                <button className="cs-btn" onClick={generate} disabled={busy || serverOnline === false}
+                  style={{ background: (busy || serverOnline === false) ? T.inkSoft : T.red, color: T.paper, border: "none", padding: "12px 28px", fontSize: 15, fontWeight: 700, cursor: (busy || serverOnline === false) ? "not-allowed" : "pointer", fontFamily: "'Public Sans', sans-serif", flexShrink: 0 }}>
+                  {busy ? "Generating…" : serverOnline === false ? "Server offline" : "Generate cascade"}
                 </button>
               </div>
             </div>
 
             {/* ---- output, full width ---- */}
             <div>
-              {effectiveBusy && <LoadingPanel key={attempt} messages={activeLoadingLines} />}
-              {!effectiveBusy && effectiveError && <ErrorPanel error={effectiveError} onRetry={generate} />}
-              {!effectiveBusy && !effectiveError && !effectiveResult && <ExampleBriefGrid onPick={pickExampleBrief} />}
-              {!effectiveBusy && !effectiveError && effectiveResult && <CallSheet c={effectiveResult} onSave={saveResult} saved={resultSaved} />}
+              {busy && <LoadingPanel key={attempt} messages={activeLoadingLines} />}
+              {!busy && error && <ErrorPanel error={error} onRetry={generate} />}
+              {!busy && !error && !result && <ExampleBriefGrid onPick={pickExampleBrief} />}
+              {!busy && !error && result && (
+                <>
+                  {process.env.NODE_ENV !== "production" && isDevPreview && (
+                    <div className="cs-mono" style={{ fontSize: 11, color: T.brass, marginBottom: 8 }}>
+                      ▲ Dev preview — not a real generation, can't be saved to the library.
+                    </div>
+                  )}
+                  <CallSheet c={result} onSave={isDevPreview ? null : saveResult} saved={resultSaved} />
+                </>
+              )}
             </div>
           </div>
         )}
 
         {view === "library" && !openItem && (
           <div>
+            {library.length > 0 && (
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+                <button className="cs-btn" onClick={clearAllLibrary}
+                  style={{ background: "transparent", border: `1px solid ${T.rule}`, color: T.inkSoft, padding: "5px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'Public Sans', sans-serif" }}>
+                  Clear library
+                </button>
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
               {allLibrary.map((c) => (
                 <button key={c.id} className="cs-card" onClick={() => setOpenItem(c)}
@@ -830,7 +827,7 @@ export default function CascadeStudio() {
             </div>
             {libLoaded && library.length === 0 && (
               <p style={{ fontSize: 13.5, color: T.inkSoft, marginTop: 18 }}>
-                The sample above is the pilot-validated accounting cascade. Generate your first cascade and save it to start the library.
+                The sample above is a cascade from the pilot course. Generate your first cascade and save it to start the library.
               </p>
             )}
           </div>
