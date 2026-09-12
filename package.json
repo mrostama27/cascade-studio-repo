@@ -1,0 +1,12 @@
+{
+  "name": "cascade-studio",
+  "private": true,
+  "description": "Cascade Studio — one Node service: the Express backend serves the built React frontend.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm ci --prefix frontend && CI=false npm run build --prefix frontend && rm -rf backend/public && cp -r frontend/build backend/public && npm ci --prefix backend --omit=dev",
+    "start": "node backend/cascade-backend.js"
+  }
+}

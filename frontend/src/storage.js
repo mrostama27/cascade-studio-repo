@@ -58,6 +58,13 @@ export function addToLibrary(cascade) {
   return saveLibrary(next) ? next : null;
 }
 
+/** Replaces one cascade in place, matched by id, preserving library order.
+ * Returns the new full list on success, or null if the save failed. */
+export function updateInLibrary(cascade) {
+  const next = loadLibrary().map((c) => (c.id === cascade.id ? cascade : c));
+  return saveLibrary(next) ? next : null;
+}
+
 /** Removes one cascade by id. Returns the new full list on success, or
  * null if the save failed. */
 export function deleteFromLibrary(id) {

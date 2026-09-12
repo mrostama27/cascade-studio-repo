@@ -1,0 +1,38 @@
+# Render Blueprint — one web service that builds the React app and serves it
+# from the Express backend, so the whole tool is a single URL.
+#
+# First deploy: in Render, New > Blueprint > pick this repo. Render reads this
+# file, creates the service, and prompts for ANTHROPIC_API_KEY (sync: false
+# means "never store it in the repo; enter it in the dashboard").
+#
+# The 1 GB disk keeps backend/data/usage.json — the running monthly-spend
+# meter — across deploys and restarts. Without it the meter resets on every
+# deploy, and only the spend limit in the Anthropic console would bound cost.
+services:
+  - type: web
+    name: cascade-studio
+    runtime: node
+    plan: starter
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: cascade-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data
+      - key: MONTHLY_BUDGET_USD
+        value: "10"
+      - key: GENERATE_PER_HOUR
+        value: "8"
+      - key: REVISE_PER_HOUR
+        value: "30"
+      - key: EXTRACT_PER_HOUR
+        value: "20"
+      - key: ANTHROPIC_API_KEY
+        sync: false

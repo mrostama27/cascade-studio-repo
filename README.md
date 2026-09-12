@@ -40,10 +40,13 @@ The backend constructs a detailed prompt encoding the framework's structure and 
 
 This is a working prototype, not a finished product. Being specific about what's true:
 
-- **Generation works.** The brief → cascade pipeline runs end to end on Claude's API, with JSON validation and an automatic retry on malformed output.
+- **Generation works.** The brief → cascade pipeline runs end to end on Claude's API, with schema validation and up to three automatic repair attempts on malformed output.
+- **Editing works.** Every generated cascade is saved automatically, every substantive field is editable in place, and any section can be regenerated on its own with an instruction (`POST /api/revise`) without touching the rest — so a cascade that's 90% right gets fixed, not regenerated. Undo covers both.
+- **Course-material upload works.** A PDF or DOCX is text-extracted server-side (`POST /api/extract`, capped at 10 MB and ~30k characters) and passed to the generator as source material, framed as data rather than instructions.
+- **Print / PDF works**, in two variants: the full instructor call sheet, and a student handout with every answer stripped (reveal, trap notes, watch-fors, which round is load-bearing).
 - **The framework was piloted, not formally validated.** I ran an early version of this framework across roughly seven weeks in a live BUS207 (Business Law) classroom with 120+ students, informally, before this generation engine existed. It informed the design. It is not a controlled study, and I'm not reporting statistics from it here — a proper transfer-of-learning validation study is planned for a future semester.
-- **File upload (course materials → cascade) is UI-complete, not functionally wired.** The interface accepts and validates a PDF/DOCX, but text extraction and prompt injection from the file aren't built yet.
-- **Not deployed publicly.** This runs locally against a personal Anthropic API key. There's no hosted demo, no user accounts, no persistent database — cascades are saved to browser local storage.
+- **No accounts, no database.** Cascades live in each user's browser local storage. That keeps the hosted version free of any user data, and it means libraries aren't shared between people.
+- **Hosted access is open-by-link and bounded by design, not by sign-in.** Per-connection hourly rate limits slow abuse; a hard monthly spend ceiling (metered from the token counts the API returns) bounds it. When the ceiling is reached, generation and revision return 503 until the 1st; editing, printing and the library keep working.
 
 I'd rather submit something modest and accurate than something impressive and wrong.
 
@@ -76,7 +79,28 @@ npm install
 npm start
 ```
 
-Visit `http://localhost:3000`.
+Visit `http://localhost:3000`. In development the React dev server on :3000 talks to the backend on :3001 (CORS is open for that; in production it is closed, because the backend serves the frontend itself).
+
+Optional backend environment variables, with defaults:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `MONTHLY_BUDGET_USD` | `10` | Hard monthly ceiling on model spend. |
+| `GENERATE_PER_HOUR` / `REVISE_PER_HOUR` / `EXTRACT_PER_HOUR` | `8` / `30` / `20` | Per-connection hourly rate limits. |
+| `DATA_DIR` | `backend/data` | Where the monthly usage meter (`usage.json`) is written. |
+| `ALLOWED_ORIGIN` | *(none)* | Production only: one extra origin allowed to call the API cross-origin. |
+
+## Deploying
+
+One Node service: `npm run build` at the repo root builds the React app and copies it into `backend/public`, and `npm start` runs the backend, which serves the app and the API from a single URL.
+
+`render.yaml` is a Render Blueprint that does exactly that. To deploy:
+
+1. In Render: **New → Blueprint**, pick this repo. Render reads `render.yaml` and creates the service.
+2. When prompted, enter `ANTHROPIC_API_KEY`. It is never stored in the repo.
+3. **Also set a spend limit in the Anthropic console.** The in-app monthly ceiling is the first line; the console limit is the backstop behind it (the usage meter lives on a persistent disk, but a backstop that doesn't depend on this code is still worth having).
+
+The service listens on Render's `PORT`, reports health at `/health`, and keeps its usage meter on a 1 GB disk mounted at `/var/data`.
 
 ## Background
 
