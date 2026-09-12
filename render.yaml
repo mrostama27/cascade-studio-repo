@@ -12,11 +12,13 @@ services:
   - type: web
     name: cascade-studio
     runtime: node
-    plan: starter
+    # 0.5 CPU / 512 MB, ~$7/month, doesn't sleep. Plans are named by size now;
+    # if PDF uploads ever run out of memory, the next step up is 1c-2g.
+    plan: 0.5c-512mb
     buildCommand: npm run build
     startCommand: npm start
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeployTrigger: commit
     disk:
       name: cascade-data
       mountPath: /var/data
