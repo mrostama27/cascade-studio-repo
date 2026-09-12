@@ -4,6 +4,8 @@
 
 Cascade Studio takes a one-line brief — discipline, doctrine, session length — and generates a complete active-learning classroom session: a misconception trap, a doctrine check, a multi-team debate, and an integration question. Built with Claude's API.
 
+**Live: [cascade-studio.onrender.com](https://cascade-studio.onrender.com)** — no install, no sign-in. It runs on a shared monthly budget (roughly 250 generations), and the page says so when it's used up.
+
 ---
 
 ## The problem
@@ -46,7 +48,7 @@ This is a working prototype, not a finished product. Being specific about what's
 - **Print / PDF works**, in two variants: the full instructor call sheet, and a student handout with every answer stripped (reveal, trap notes, watch-fors, which round is load-bearing).
 - **The framework was piloted, not formally validated.** I ran an early version of this framework across roughly seven weeks in a live BUS207 (Business Law) classroom with 120+ students, informally, before this generation engine existed. It informed the design. It is not a controlled study, and I'm not reporting statistics from it here — a proper transfer-of-learning validation study is planned for a future semester.
 - **No accounts, no database.** Cascades live in each user's browser local storage. That keeps the hosted version free of any user data, and it means libraries aren't shared between people.
-- **Hosted access is open-by-link and bounded by design, not by sign-in.** Per-connection hourly rate limits slow abuse; a hard monthly spend ceiling (metered from the token counts the API returns) bounds it. When the ceiling is reached, generation and revision return 503 until the 1st; editing, printing and the library keep working.
+- **Deployed at [cascade-studio.onrender.com](https://cascade-studio.onrender.com), open-by-link and bounded by design, not by sign-in.** Per-connection hourly rate limits slow abuse; a hard monthly spend ceiling (metered from the token counts the API returns) bounds it. When the ceiling is reached, generation and revision return 503 until the 1st; editing, printing and the library keep working. Current spend is visible at [`/health`](https://cascade-studio.onrender.com/health).
 
 I'd rather submit something modest and accurate than something impressive and wrong.
 
@@ -61,6 +63,7 @@ I'd rather submit something modest and accurate than something impressive and wr
 - **Backend:** Node.js, Express
 - **AI:** Claude API (Anthropic)
 - **Storage:** Browser local storage (prototype-stage; no database yet)
+- **Hosting:** Render — one Node service serving the built frontend and the API (`render.yaml`)
 
 ## Running it locally
 
@@ -94,7 +97,7 @@ Optional backend environment variables, with defaults:
 
 One Node service: `npm run build` at the repo root builds the React app and copies it into `backend/public`, and `npm start` runs the backend, which serves the app and the API from a single URL.
 
-`render.yaml` is a Render Blueprint that does exactly that. To deploy:
+`render.yaml` is a Render Blueprint that does exactly that; the current deployment is [cascade-studio.onrender.com](https://cascade-studio.onrender.com), and every push to `main` redeploys it. To deploy your own copy:
 
 1. In Render: **New → Blueprint**, pick this repo. Render reads `render.yaml` and creates the service.
 2. When prompted, enter `ANTHROPIC_API_KEY`. It is never stored in the repo.
